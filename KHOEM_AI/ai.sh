@@ -6,7 +6,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 KHOEM_DIR="${KHOEM_DIR:-$ROOT/localization}"
 AI_DIR="${AI_DIR:-$HOME/ai-project/AI}"
 LOG_DIR="${LOG_DIR:-$HOME}"
-CIDC_DIR="${CIDC_DIR:-$HOME/storage/downloads/Central-Intelligence-Data-Core}"
+CIDC_DIR="${CIDC_DIR:-$HOME/CIDC}"
 PIDS=()
 NAMES=()
 LOGS=()
@@ -96,7 +96,7 @@ run() {
   fi
   if [ -d "$AI_DIR" ]; then
     start "AI backend     :8787" "http://127.0.0.1:8787/api/status" "$AI_DIR" "$LOG_DIR/ai-server.log" node "$AI_DIR/server.mjs"
-    start "AI UI          :5175" "http://127.0.0.1:5175/" "$AI_DIR" "$LOG_DIR/ai-ui.log" "$AI_DIR/node_modules/.bin/vite" --host 127.0.0.1
+    start "AI UI          :5175" "http://127.0.0.1:5175/" "$AI_DIR" "$LOG_DIR/ai-ui.log" "$AI_DIR/node_modules/.bin/vite" --host 127.0.0.1 --port 5175 --strictPort
   else
     echo "  - AI project not found at $AI_DIR (API only)"
   fi
