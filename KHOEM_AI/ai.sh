@@ -111,7 +111,7 @@ run() {
         wait "$p" 2>/dev/null; rc=$?
         # killed by INT/TERM (130/143): a Ctrl+C / stop signal is most likely on its way to us, give it time
         case "$rc" in 130|143) sleep 3 ;; esac
-        echo "A service stopped: ${NAMES[$i]} (pid $p, exit code $rc) at $(date +%H:%M:%S)"
+        echo "A service stopped: ${NAMES[$i]} (pid $p, exit code $rc) at $(date +%H:%M:%S)" | tee -a "$HOME/ai-exit.log"
         echo "  log: ${LOGS[$i]}"
         tail -n 8 "${LOGS[$i]}" 2>/dev/null | sed 's/^/  | /'
         exit 1
