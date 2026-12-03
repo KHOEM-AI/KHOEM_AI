@@ -91,3 +91,6 @@ KHOEM_AI/code-corpus/*.report.json
 __pycache__/
 bench
 !archive/*.zip
+
+*.backup-*
+state.json
