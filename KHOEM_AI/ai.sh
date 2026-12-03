@@ -31,7 +31,7 @@ start() {
   local name="$1" url="$2" dir="$3" logf="$4"
   shift 4
   if up "$url"; then echo "  • $name: already running (use ./ai.sh restart for new code)"; return 0; fi
-  ( cd "$dir" && exec "$@" ) >"$logf" 2>&1 &
+  ( cd "$dir" && exec "$@" ) </dev/null >"$logf" 2>&1 &
   local pid=$!
   PIDS+=("$pid"); NAMES+=("$name"); LOGS+=("$logf")
   wait_for "$url" "$name" "$pid" || { echo "    log: $logf"; tail -n 8 "$logf" 2>/dev/null | sed 's/^/    | /'; exit 1; }
