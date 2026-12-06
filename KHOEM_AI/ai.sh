@@ -10,6 +10,9 @@ CIDC_DIR="${CIDC_DIR:-$HOME/CIDC}"
 PIDS=()
 NAMES=()
 LOGS=()
+DIRS=()
+CMDS=()
+RESTARTS=()
 CLEANED=0
 
 need() { command -v "$1" >/dev/null 2>&1 || { echo "  ✘ missing command: $1" >&2; exit 1; }; }
@@ -34,6 +37,7 @@ start() {
   ( cd "$dir" && exec "$@" ) </dev/null >"$logf" 2>&1 &
   local pid=$!
   PIDS+=("$pid"); NAMES+=("$name"); LOGS+=("$logf")
+  DIRS+=("$dir"); CMDS+=("$(printf '%q ' "$@")")
   wait_for "$url" "$name" "$pid" || { echo "    log: $logf"; tail -n 8 "$logf" 2>/dev/null | sed 's/^/    | /'; exit 1; }
 }
 
@@ -109,6 +113,13 @@ run() {
       p="${PIDS[$i]}"
       if ! kill -0 "$p" 2>/dev/null; then
         wait "$p" 2>/dev/null; rc=$?
+        if [ "$rc" = 137 ] && [ "${RESTARTS[$i]:-0}" -lt 3 ]; then
+          RESTARTS[$i]=$(( ${RESTARTS[$i]:-0} + 1 ))
+          echo "$(date +%H:%M:%S) ${NAMES[$i]} was killed (137), restarting (${RESTARTS[$i]}/3)" | tee -a "$HOME/ai-exit.log"
+          ( cd "${DIRS[$i]}" && eval "exec ${CMDS[$i]}" ) </dev/null >>"${LOGS[$i]}" 2>&1 &
+          PIDS[$i]=$!
+          continue
+        fi
         # killed by INT/TERM (130/143): a Ctrl+C / stop signal is most likely on its way to us, give it time
         case "$rc" in 130|143) sleep 3 ;; esac
         echo "A service stopped: ${NAMES[$i]} (pid $p, exit code $rc) at $(date +%H:%M:%S)" | tee -a "$HOME/ai-exit.log"
