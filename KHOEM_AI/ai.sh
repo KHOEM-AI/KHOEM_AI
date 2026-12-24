@@ -89,6 +89,7 @@ run() {
   start "KHOEM_AI API   :8790" "http://127.0.0.1:8790/health" "$KHOEM_DIR" "$LOG_DIR/khoem-api.log" node "$KHOEM_DIR/dist/src/api/main.js"
   if [ -f "$CIDC_DIR/src/server.js" ]; then
     [ -f "$HOME/.cidc_env" ] && . "$HOME/.cidc_env"
+    export CIDC_TOKEN
     if [ -n "${CIDC_TOKEN:-}" ]; then
       start "CIDC API       :8800" "http://127.0.0.1:8800/api/cidc/health" "$CIDC_DIR" "$LOG_DIR/cidc.log" env PORT=8800 node "$CIDC_DIR/src/server.js"
       start "CIDC UI        :5190" "http://127.0.0.1:5190/" "$CIDC_DIR" "$LOG_DIR/cidc-ui.log" env UI_PORT=5190 node "$CIDC_DIR/src/ui.js"
