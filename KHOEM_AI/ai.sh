@@ -12,6 +12,7 @@ NAMES=()
 LOGS=()
 DIRS=()
 CMDS=()
+URLS=()
 RESTARTS=()
 CLEANED=0
 
@@ -37,7 +38,7 @@ start() {
   ( cd "$dir" && exec "$@" ) </dev/null >"$logf" 2>&1 &
   local pid=$!
   PIDS+=("$pid"); NAMES+=("$name"); LOGS+=("$logf")
-  DIRS+=("$dir"); CMDS+=("$(printf '%q ' "$@")")
+  DIRS+=("$dir"); CMDS+=("$(printf '%q ' "$@")"); URLS+=("$url")
   wait_for "$url" "$name" "$pid" || { echo "    log: $logf"; tail -n 8 "$logf" 2>/dev/null | sed 's/^/    | /'; exit 1; }
 }
 
@@ -50,7 +51,18 @@ build_api() {
   fi
 }
 
+# CAI (scripts/lang.sh, ai.sh start_lang) starts the API with a relative path,
+# which the full-path pkill below cannot match: find it by its working directory.
+stop_api_relative() {
+  local dir p
+  dir="$(cd "$KHOEM_DIR" 2>/dev/null && pwd -P)" || return 0
+  for p in $(pgrep -f 'dist/src/api/main\.js' 2>/dev/null); do
+    [ "$(readlink "/proc/$p/cwd" 2>/dev/null)" = "$dir" ] && kill "$p" 2>/dev/null
+  done
+}
+
 stop_all() {
+  stop_api_relative
   pkill -f "$KHOEM_DIR/dist/src/api/main.js" 2>/dev/null
   pkill -f "$AI_DIR/server.mjs" 2>/dev/null
   pkill -f "$AI_DIR/node_modules/.bin/vite" 2>/dev/null
@@ -119,6 +131,12 @@ run() {
           echo "$(date +%H:%M:%S) ${NAMES[$i]} was killed (137), restarting (${RESTARTS[$i]}/3)" | tee -a "$HOME/ai-exit.log"
           ( cd "${DIRS[$i]}" && eval "exec ${CMDS[$i]}" ) </dev/null >>"${LOGS[$i]}" 2>&1 &
           PIDS[$i]=$!
+          continue
+        fi
+        # another instance took the port and answers: keep the other services running
+        if [ "$rc" != 130 ] && [ "$rc" != 143 ] && up "${URLS[$i]}"; then
+          echo "$(date +%H:%M:%S) ${NAMES[$i]}: served by another process, leaving it running" | tee -a "$HOME/ai-exit.log"
+          unset "PIDS[$i]"
           continue
         fi
         # killed by INT/TERM (130/143): a Ctrl+C / stop signal is most likely on its way to us, give it time
