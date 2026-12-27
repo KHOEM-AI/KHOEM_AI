@@ -32,5 +32,12 @@ test("dictionary: unknown word is not found", async () => {
 });
 
 test("dictionary: unsupported language is rejected", async () => {
-  await assert.rejects(() => lookupDictionary("Save", "en", "fr"));
+  await assert.rejects(() => lookupDictionary("Save", "en", "am"));
+});
+
+test("other languages with data answer from UI words", async () => {
+  const r = await lookupDictionary("Save", "en", "fr");
+  assert.ok(r.matches.some((m) => m.text === "Enregistrer"));
+  const viaKhmer = await lookupDictionary("រក្សាទុក", "km", "fr");
+  assert.ok(viaKhmer.matches.some((m) => m.text === "Enregistrer"));
 });
