@@ -1,15 +1,17 @@
-import { loadLocale } from "../core/loader.js";
+import { availableLocales, loadLocale } from "../core/loader.js";
 import { KhoemError } from "../core/errors.js";
 import { COLOR_TERMS } from "./colors.js";
 import { PHRASE_TERMS } from "./phrases.js";
 
-export type DictLang = "en" | "km" | "zh";
-const LANGS: readonly string[] = ["en", "km", "zh"];
+/** Any locale with translation data. Colors and phrases only cover en, km, zh; other languages use UI words. */
+export type DictLang = string;
+type CoreLang = "en" | "km" | "zh";
+const CORE: readonly CoreLang[] = ["en", "km", "zh"];
 
 interface Entry {
   key: string;
   source: "ui" | "color" | "phrase";
-  texts: Record<DictLang, string>;
+  texts: Record<string, string>;
 }
 
 export interface DictMatch {
@@ -29,64 +31,66 @@ export interface DictResult {
   suggestions: DictMatch[];
 }
 
-const isLang = (s: string): s is DictLang => LANGS.includes(s);
-
 const norm = (s: string): string =>
   s.normalize("NFC").trim().toLowerCase().replace(/\s+/g, " ").replace(/[.។?!？！。]+$/u, "");
 
-async function build(): Promise<Entry[]> {
-  const [en, km, zh] = await Promise.all([loadLocale("en"), loadLocale("km"), loadLocale("zh")]);
+async function build(langs: readonly string[]): Promise<Entry[]> {
+  const wanted = [...new Set(["en", ...langs])];
+  const tables = await Promise.all(wanted.map((l) => loadLocale(l)));
   const entries: Entry[] = [];
-  for (const [key, v] of Object.entries(en)) {
+  for (const [key, v] of Object.entries(tables[0]!)) {
     if (typeof v !== "string") continue;
-    const k = km[key];
-    const z = zh[key];
-    entries.push({
-      key,
-      source: "ui",
-      texts: { en: v, km: typeof k === "string" ? k : "", zh: typeof z === "string" ? z : "" },
+    const texts: Record<string, string> = {};
+    wanted.forEach((lang, i) => {
+      const t = tables[i]![key];
+      texts[lang] = typeof t === "string" ? t : "";
     });
+    entries.push({ key, source: "ui", texts });
   }
-  for (const c of COLOR_TERMS) {
-    entries.push({ key: "color." + c.id, source: "color", texts: { en: c.en, km: c.km, zh: c.zh } });
-  }
-  for (const p of PHRASE_TERMS) {
-    entries.push({ key: "phrase." + p.id, source: "phrase", texts: { en: p.en, km: p.km, zh: p.zh } });
-  }
+  const core = (t: Record<CoreLang, string>): Record<string, string> =>
+    Object.fromEntries(wanted.map((l) => [l, CORE.includes(l as CoreLang) ? t[l as CoreLang] : ""]));
+  for (const c of COLOR_TERMS) entries.push({ key: "color." + c.id, source: "color", texts: core(c) });
+  for (const p of PHRASE_TERMS) entries.push({ key: "phrase." + p.id, source: "phrase", texts: core(p) });
   return entries;
 }
 
-let index: Promise<Entry[]> | null = null;
-function getIndex(): Promise<Entry[]> {
-  if (index === null) {
-    index = build().catch((e: unknown) => {
-      index = null;
+const indexes = new Map<string, Promise<Entry[]>>();
+function getIndex(from: string, to: string): Promise<Entry[]> {
+  const id = from + "|" + to;
+  let index = indexes.get(id);
+  if (!index) {
+    index = build([from, to]).catch((e: unknown) => {
+      indexes.delete(id);
       throw e;
     });
+    indexes.set(id, index);
   }
   return index;
 }
 
 export async function lookupDictionary(query: string, from: string, to: string): Promise<DictResult> {
-  if (!isLang(from) || !isLang(to)) {
-    throw new KhoemError("INVALID_LOCALE", "from and to must be one of: en, km, zh");
+  const known = availableLocales();
+  if (!known.includes(from) || !known.includes(to)) {
+    throw new KhoemError("INVALID_LOCALE", "from and to must be languages with translation data (see /health)");
   }
   const q = norm(query);
-  const all = await getIndex();
-  const mk = (e: Entry): DictMatch => ({
-    key: e.key,
-    source: e.source,
-    original: e.texts[from],
-    text: e.texts[to],
-    missing: e.texts[to] === "",
-  });
-  const withText = all.filter((e) => e.texts[from] !== "");
-  const matches = withText.filter((e) => norm(e.texts[from]) === q).map(mk);
+  const all = await getIndex(from, to);
+  // A color/phrase has no text outside en, km, zh: borrow it from a UI word with the same English.
+  const byEnglish = new Map<string, string>();
+  for (const e of all) {
+    if (e.source === "ui" && e.texts[to]) byEnglish.set(norm(e.texts["en"] ?? ""), e.texts[to]!);
+  }
+  const mk = (e: Entry): DictMatch => {
+    const text = e.texts[to] || byEnglish.get(norm(e.texts["en"] ?? "")) || "";
+    return { key: e.key, source: e.source, original: e.texts[from] ?? "", text, missing: text === "" };
+  };
+  const withText = all.filter((e) => Boolean(e.texts[from]));
+  const matches = withText.filter((e) => norm(e.texts[from]!) === q).map(mk);
   let suggestions: DictMatch[] = [];
   if (matches.length === 0 && q.length >= 2) {
     suggestions = withText
       .filter((e) => {
-        const n = norm(e.texts[from]);
+        const n = norm(e.texts[from]!);
         return n.includes(q) || (n.length >= 2 && q.includes(n));
       })
       .slice(0, 8)

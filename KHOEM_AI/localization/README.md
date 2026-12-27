@@ -45,7 +45,9 @@ Documentation index: `../docs/README.md`.
 - Do NOT duplicate entries that already exist in AI `khmer.mjs` unless intentional.
 
 ## Dictionary API (2026-10-30)
-`GET /api/dictionary?q=<word>&from=<en|km|zh>&to=<en|km|zh>`
+`GET /api/dictionary?q=<word>&from=<lang>&to=<lang>` (any language with translation data)
+
+- en, km, zh: UI words, everyday phrases and colors. Other languages: mostly UI words (machine-translated drafts in many cases).
 
 - ស្វែងរកក្នុង UI phrases (en, km, zh) និងឈ្មោះពណ៌ (`src/lexicon/colors.ts`)
 - ត្រឡប់ `found`, `matches` (`text`, `original`, `source`, `missing`) និង `suggestions`
